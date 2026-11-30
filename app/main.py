@@ -83,6 +83,63 @@ def task_to_dict(task, hit_total: int | None = None) -> dict:
     return data
 
 
+# ---------------------------------------------------------------- 定时巡检 API
+@app.get("/api/schedules")
+def api_list_schedules():
+    """返回所有目录的定时安排，以及各目录最近一次定时巡检（应跑时刻+任务链接）。"""
+    schedules = [dict(r) for r in storage.list_schedules()]
+    latest = storage.get_latest_scheduled_runs()
+    runs = {}
+    for log_dir, row in latest.items():
+        try:
+            rel = str(Path(log_dir).resolve().relative_to(LOG_ROOT))
+        except ValueError:
+            rel = log_dir
+        if rel == ".":
+            rel = ""
+        runs[rel] = {
+            "task_no": row["task_no"],
+            "status": row["status"],
+            "schedule_due_at": row["schedule_due_at"],
+            "origin": row["origin"],
+        }
+    return jsonify({"schedules": schedules, "latest_runs": runs})
+
+
+@app.post("/api/schedules")
+def api_upsert_schedule():
+    """值班员为日志目录设置间隔并启用定时巡检。"""
+    payload = request.get_json(silent=True) or {}
+    rel = (payload.get("log_dir") or "").strip()
+    target = _resolve_under_root(rel)
+    if not target.is_dir():
+        abort(400, description="日志目录不存在")
+    if not _has_log_files(target):
+        abort(400, description="该目录下没有 .log/.txt 日志文件")
+    try:
+        interval = float(payload.get("interval_seconds"))
+    except (TypeError, ValueError):
+        abort(400, description="巡检间隔必须是数字（秒）")
+    if not (storage.MIN_INTERVAL <= interval <= storage.MAX_INTERVAL):
+        abort(
+            400,
+            description=f"巡检间隔需在 {storage.MIN_INTERVAL:g}~"
+                        f"{storage.MAX_INTERVAL:g} 秒之间",
+        )
+    row = storage.upsert_schedule(str(target), interval)
+    return jsonify({"schedule": dict(row)}), 201
+
+
+@app.post("/api/schedules/disable")
+def api_disable_schedule():
+    """停用定时巡检：撤销未开扫的定时安排，手动任务与已开扫任务照常完成。"""
+    payload = request.get_json(silent=True) or {}
+    rel = (payload.get("log_dir") or "").strip()
+    target = _resolve_under_root(rel)
+    row = storage.disable_schedule(str(target))
+    return jsonify({"schedule": dict(row) if row else None})
+
+
 # ---------------------------------------------------------------- 页面
 @app.get("/")
 def index_page():

@@ -12,6 +12,8 @@ const els = {
   started: document.getElementById("m-started"),
   ended: document.getElementById("m-ended"),
   params: document.getElementById("m-params"),
+  origin: document.getElementById("m-origin"),
+  due: document.getElementById("m-due"),
   error: document.getElementById("m-error"),
   tip: document.getElementById("recover-tip"),
   hitPos: document.getElementById("hit-pos"),
@@ -58,6 +60,10 @@ function renderTask(t) {
   els.started.textContent = fmtTime(t.started_at);
   els.ended.textContent = fmtTime(t.ended_at);
   els.params.textContent = JSON.stringify(t.params_obj || {}, null, 0);
+  els.origin.textContent =
+    t.origin === "scheduled" ? "定时巡检" :
+    (t.schedule_due_at ? "手动提交（代跑定时安排）" : "手动提交");
+  els.due.textContent = t.schedule_due_at ? fmtTime(t.schedule_due_at) : "-";
   els.error.textContent = t.error || "-";
   els.hitTotal.textContent = t.hit_total;
 

@@ -23,5 +23,5 @@ os.environ.setdefault("DATA_DIR", str(ROOT / "data"))
 from app import main  # noqa: E402
 
 if __name__ == "__main__":
-    main.app.run(host="127.0.0.1",
+    main.app.run(host=os.environ.get("HOST", "127.0.0.1"),
                  port=int(os.environ.get("PORT", "8000")))

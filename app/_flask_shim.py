@@ -241,6 +241,15 @@ class Flask:
                 match = regex.match(path)
                 if match:
                     resp = func(**match.groupdict())
+                    if isinstance(resp, tuple):  # (body, status) 或 (body, status, headers)
+                        body = resp[0]
+                        if isinstance(body, str):
+                            body = Response(body, mimetype="text/html")
+                        if len(resp) >= 2 and isinstance(resp[1], int):
+                            body.status_code = resp[1]
+                        if len(resp) >= 3 and isinstance(resp[2], dict):
+                            body.headers.update(resp[2])
+                        resp = body
                     if isinstance(resp, str):
                         resp = Response(resp, mimetype="text/html")
                     return self._respond(resp, start_response)

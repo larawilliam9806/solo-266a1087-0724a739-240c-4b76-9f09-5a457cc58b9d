@@ -16,23 +16,38 @@
   <section class="card">
     <h2>1. 选择样例日志目录</h2>
     <table id="dir-table">
-      <thead><tr><th>目录（相对路径）</th><th>最近一次巡检</th><th>操作</th></tr></thead>
+      <thead><tr>
+        <th>目录（相对路径）</th>
+        <th>最近一次巡检</th>
+        <th>定时巡检</th>
+        <th>最近一次定时巡检（应跑时刻 / 任务）</th>
+        <th>操作</th>
+      </tr></thead>
       <tbody>
+      {% if len(dirs) == 0 %}
+        <tr><td colspan="5">日志根目录下没有找到 .log/.txt 文件</td></tr>
+      {% endif %}
       {% for d in dirs %}
         <tr>
           <td class="dir-name" style="padding-left:{{ d.depth * 18 }}px">
             📁 {{ d.name }}
           </td>
           <td class="latest" data-rel="{{ d.rel }}">查询中…</td>
+          <td class="schedule" data-rel="{{ d.rel }}">查询中…</td>
+          <td class="scheduled-latest" data-rel="{{ d.rel }}">查询中…</td>
           <td>
             <button class="select-btn" data-rel="{{ d.rel }}" data-name="{{ d.name }}">选择并启动</button>
           </td>
         </tr>
-      {% else %}
-        <tr><td colspan="3">日志根目录下没有找到 .log/.txt 文件</td></tr>
       {% endfor %}
       </tbody>
     </table>
+    <p class="hint">
+      定时巡检规则：设置间隔并启用后，每过一个间隔以默认参数自动巡检一次；
+      worker 忙碌或停机错过多个时点时，重新空闲只补最近一次。同目录手动任务
+      开扫时若已有到期未补的安排且使用默认参数，会把该应跑时点记到手动任务下；
+      停用会撤销尚未开扫的定时安排，手动任务和已开扫的定时巡检照常完成。
+    </p>
   </section>
 
   <section class="card" id="launch-card" hidden>

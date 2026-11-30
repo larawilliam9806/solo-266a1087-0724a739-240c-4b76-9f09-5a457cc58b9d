@@ -86,7 +86,46 @@ python3 -I run_local.py        # http://127.0.0.1:8000
 | 同目录巡检未结束时重复启动返回原任务 | 应用层先查 active 任务，DB 层再用部分唯一索引 `(log_dir) WHERE status IN ('pending','running')` 兜底并发 |
 | 退出状态和完整输出可查（含停机期间结束的任务） | `tasks.exit_code/status/error/ended_at` 持久化；输出文件与状态均在共享数据卷 |
 | 样例脚本可放慢、可中途报错 | `inspect_logs.py` 读取 `INSPECT_DELAY`、`INSPECT_FAIL_AT` 环境变量，失败时退出码 3 |
-| worker 崩溃后任务不丢失 | worker 启动时把残留 `running` 任务重置为 `pending` 重新排队（`storage.reset_interrupted`） |
+| worker 崩溃后任务不丢失 | worker 启动时把残留 `running` 任务重置为 `pending` 重新排队（`storage.reset_interrupted`），定时锚定字段 `schedule_due_at` 原样保留 |
+
+## 定时巡检（间隔 + 自动补跑）
+
+值班员在目录页为每个日志目录**设置巡检间隔（秒）并启用**定时巡检；从启用
+时刻起，每过一个间隔，worker 就以**默认参数**自动巡检一次。停用、改间隔或
+重新启用都会从当前时刻重新计时。
+
+### 调度规则
+
+1. **应跑时点不落表、即时推算**：启用时刻 `enabled_at` 与间隔 `interval` 确定
+   周期，最近应跑时刻 = `enabled_at + floor((now-enabled_at)/interval) × interval`。
+2. **错过多个时点只补最近一次**：worker 忙碌（同目录有未结束任务）或停机期间
+   错过的多个时点，在重新空闲后的下一次调度只补最近一个（`scheduler_tick`）。
+3. **开扫才算数**：任务只有在 worker 认领、首次进入 `running` 时才算“开扫”；
+   停在 `pending` 的定时安排可被停用直接撤销。
+4. **手动任务承接定时安排**：同目录的手动任务开扫时，若它使用默认参数且该目录
+   已有到期未补的应跑时点，就把最近应跑时点记到这个手动任务下（任务来源仍标记
+   为 `manual`，任务页可见“手动提交（代跑定时安排）”）。若手动任务在到期前已
+   开扫，或用了非默认参数，则不锚定，等它结束后再由调度补跑。
+5. **停用语义**：停用会删除该目录所有尚未开扫（`pending`）的定时任务；手动
+   提交的任务和已开扫（`running`）的定时巡检不受影响，照常完成。
+6. **一个应跑时点最多关联一个任务**：`tasks(log_dir, schedule_due_at)` 上的
+   部分唯一索引兜底；锚定信息持久化在任务行上，worker 重启后仍指向原任务号。
+7. **目录页展示**：每行显示定时安排状态（启用/停用、间隔、启用时刻）以及最近
+   一次定时巡检的**应跑时刻与任务链接**（含手动代跑的情况）。
+
+### 数据模型增量
+
+- `schedules` 表：每个目录一条，`interval_seconds / enabled / enabled_at`；
+- `tasks` 表新增 `origin`（`manual` / `scheduled`）与 `schedule_due_at`
+  （本任务锚定的应跑时刻，普通手动任务为 NULL）。
+
+## 定时巡检 REST API
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET  | `/api/schedules` | 所有定时安排 + 各目录最近一次定时巡检（应跑时刻、任务号、状态、来源） |
+| POST | `/api/schedules` | 设置间隔并启用，body：`{log_dir, interval_seconds}`（1 秒 ~ 7 天） |
+| POST | `/api/schedules/disable` | 停用并撤销未开扫的定时安排，body：`{log_dir}` |
 
 ## REST API 摘要
 
@@ -100,13 +139,18 @@ python3 -I run_local.py        # http://127.0.0.1:8000
 | GET  | `/api/tasks/<task_no>/output?tail=<字节>` | 完整输出；带 `tail` 时从字节偏移增量返回 |
 | GET  | `/healthz` | 健康检查 |
 
+任务对象额外包含 `origin`（`manual`/`scheduled`）与 `schedule_due_at`
+（锚定的定时应跑时刻，普通手动任务为 `null`）。
+
 ## 任务状态机
 
 ```
-pending ──worker 认领──▶ running ──退出码 0──▶ done
-                                  ├──非 0 退出──▶ failed（exit_code/error 可查）
-                                  └──执行异常───▶ error
-worker 启动时：残留 running ──重置──▶ pending（重新扫描）
+pending ──worker 认领（开扫）──▶ running ──退出码 0──▶ done
+                                       ├──非 0 退出──▶ failed（exit_code/error 可查）
+                                       └──执行异常───▶ error
+worker 启动时：残留 running ──重置──▶ pending（重新扫描，schedule_due_at 保留）
+调度 tick（worker 每轮轮询）：启用中的目录有到期未补时点且无未结束任务
+                              └─▶ 补一个 scheduled pending 任务（只补最近一次）
 ```
 
 ## 重新生成样例日志

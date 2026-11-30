@@ -118,3 +118,26 @@ input {
 }
 a.link { color: #2563eb; text-decoration: none; }
 a.link:hover { text-decoration: underline; }
+.sch-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sch-form input { width: 86px; padding: 5px 7px; }
+.sch-unit { font-size: 12px; color: #6b7280; }
+.sch-form button { padding: 5px 10px; font-size: 12px; }
+.sch-state { margin-top: 6px; }
+.sch-meta { font-size: 12px; color: #6b7280; margin-top: 4px; line-height: 1.5; }
+.sch-origin {
+  font-size: 11px;
+  background: #ede9fe;
+  color: #5b21b6;
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.hint {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  background: #f0f7ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.7;
+}

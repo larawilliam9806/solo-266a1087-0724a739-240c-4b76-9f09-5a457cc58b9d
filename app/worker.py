@@ -123,6 +123,15 @@ def main():
     print(f"[worker] 就绪，巡检脚本: {INSPECT_SCRIPT}", flush=True)
 
     while not _shutdown.is_set():
+        # 每轮先做定时巡检调度：启用中的目录有到期未补的安排时，补最近一次。
+        # 同目录有未结束任务时 tick 自动跳过，因此忙碌期间错过的多个时点
+        # 会在重新空闲后的下一轮只补最近一次。
+        try:
+            made = storage.scheduler_tick()
+            if made:
+                print(f"[worker] 定时调度新建 {made} 个巡检任务", flush=True)
+        except Exception as exc:
+            print(f"[worker] 定时调度失败: {exc}", flush=True)
         try:
             task = storage.claim_next_task(os.getpid())
         except Exception as exc:
